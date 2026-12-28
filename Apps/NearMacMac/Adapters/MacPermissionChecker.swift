@@ -36,8 +36,7 @@ enum MacPermissionChecker {
     }
 
     static func requestControlAccess() {
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         _ = CGRequestPostEventAccess()
     }
 
@@ -69,10 +68,9 @@ enum MacPermissionChecker {
         else {
             return AXIsProcessTrusted() && CGPreflightPostEventAccess()
         }
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options: [String: Any] = [
             option: allApps,
-            promptKey: false,
+            "AXTrustedCheckOptionPrompt": false,
         ]
         return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
