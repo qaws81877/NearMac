@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+Packages/NearMacCore/.build/
+Packages/NearMacCore/.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+.DS_Store
