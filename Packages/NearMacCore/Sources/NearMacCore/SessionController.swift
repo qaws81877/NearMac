@@ -36,6 +36,22 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var settings: SessionSettings
     public var lastFilteredRSSI: Double?
     public var passwordLoadCountHint: Int
+
+    public init(
+        state: SessionState,
+        band: ProximityBand,
+        pairing: PairingRecord?,
+        settings: SessionSettings,
+        lastFilteredRSSI: Double?,
+        passwordLoadCountHint: Int
+    ) {
+        self.state = state
+        self.band = band
+        self.pairing = pairing
+        self.settings = settings
+        self.lastFilteredRSSI = lastFilteredRSSI
+        self.passwordLoadCountHint = passwordLoadCountHint
+    }
 }
 
 /// Owns pairing, proximity classification, lock policy, and Keychain password use.
@@ -52,6 +68,9 @@ public actor SessionController {
     private var graceDeadline: Date?
     private var departedSinceManualLock = false
     private var stateBeforePause: SessionState = .monitoring
+    private var pendingPairing: PairingPayload?
+    private var unlockHardwareReady = true
+    private var calibration: CalibrationSession?
 
     private let clock: Clock
     private let random: RandomBytes
@@ -90,12 +109,88 @@ public actor SessionController {
         state = .pairing
     }
 
+    public func startPairing(macDeviceID: DeviceID = DeviceID()) throws -> PairingPayload {
+        guard pairing == nil else { throw NearMacError.alreadyPaired }
+        let payload = try PairingPayload.make(macDeviceID: macDeviceID, clock: clock, random: random)
+        pendingPairing = payload
+        state = .pairing
+        return payload
+    }
+
+    public func pendingPairingPayload() -> PairingPayload? { pendingPairing }
+
+    public func failPairing() {
+        pendingPairing = nil
+        if pairing == nil {
+            state = .unpaired
+        }
+    }
+
     public func completePairing(_ record: PairingRecord) async throws {
         pairing = record
+        pendingPairing = nil
         try await keychain.savePairingSecret(record.secret)
         filter = RSSIFilter(config: settings.filterConfig)
         departedSinceManualLock = false
         state = settings.paused ? .paused : .monitoring
+    }
+
+    public func completePairing(confirm: PairingConfirm) async throws -> PairingRecord {
+        guard let payload = pendingPairing else { throw NearMacError.notPaired }
+        if payload.isExpired(at: clock.now()) {
+            pendingPairing = nil
+            state = .unpaired
+            throw NearMacError.payloadExpired
+        }
+        guard confirm.sessionID == payload.sessionID else { throw NearMacError.invalidPayload }
+        let record = PairingRecord(
+            macDeviceID: payload.macDeviceID,
+            phoneDeviceID: confirm.phoneDeviceID,
+            sessionID: payload.sessionID,
+            secret: payload.secret,
+            serviceUUID: payload.serviceUUID,
+            pairedAt: clock.now()
+        )
+        try await completePairing(record)
+        return record
+    }
+
+    public func restorePairing(_ record: PairingRecord) async throws {
+        pairing = record
+        pendingPairing = nil
+        try await keychain.savePairingSecret(record.secret)
+        filter = RSSIFilter(config: settings.filterConfig)
+        departedSinceManualLock = false
+        state = settings.paused ? .paused : .monitoring
+    }
+
+    public func setUnlockHardwareReady(_ ready: Bool) {
+        unlockHardwareReady = ready
+    }
+
+    public func startCalibration() {
+        var session = CalibrationSession()
+        session.start(at: clock.now())
+        calibration = session
+    }
+
+    public func calibrationSnapshot() -> CalibrationSession? { calibration }
+
+    public func finishCalibration() throws -> CalibrationResult {
+        guard let session = calibration else { throw NearMacError.calibrationInsufficient }
+        let result = try session.result(preset: settings.distancePreset)
+        calibration = nil
+        return result
+    }
+
+    public func applyCalibration(_ result: CalibrationResult) async throws {
+        var next = settings
+        next.fineTuneRSSI = result.fineTuneRSSI
+        try await updateSettings(next)
+    }
+
+    public func cancelCalibration() {
+        calibration = nil
     }
 
     public func storeUnlockPassword(_ password: String) async throws {
@@ -105,8 +200,10 @@ public actor SessionController {
 
     public func unpair() async throws {
         pairing = nil
+        pendingPairing = nil
         pendingChallenge = nil
         graceDeadline = nil
+        calibration = nil
         filter.reset()
         lastFiltered = nil
         state = .unpaired
@@ -139,7 +236,48 @@ public actor SessionController {
         state = .manualHold
     }
 
+    public func handleRemoteLock(_ request: RemoteLockRequest) async throws {
+        guard let pairing else { throw NearMacError.notPaired }
+        try request.verify(secret: pairing.secret, expectedSession: pairing.sessionID, clock: clock)
+        await handleManualLock()
+    }
+
+    public func noteExternalLock() async {
+        guard pairing != nil, !settings.paused else { return }
+        guard await screen.isLocked() else { return }
+        if state == .monitoring || state == .awayGrace {
+            departedSinceManualLock = false
+            pendingChallenge = nil
+            graceDeadline = nil
+            state = .manualHold
+        }
+    }
+
+    public func handleSleep() async {
+        guard pairing != nil else { return }
+        pendingChallenge = nil
+        graceDeadline = nil
+        if await screen.isLocked() == false {
+            try? await screen.lock()
+        }
+        if state != .paused, state != .unpaired, state != .pairing {
+            state = .locked
+            departedSinceManualLock = true
+        }
+        filter.reset()
+        lastFiltered = nil
+    }
+
+    public func handleWake() async {
+        filter.reset()
+        lastFiltered = nil
+        await tick()
+    }
+
     public func ingestRSSI(_ sample: RSSISample) async {
+        if calibration != nil {
+            calibration?.ingest(sample)
+        }
         guard pairing != nil, state != .unpaired, state != .pairing, state != .paused else { return }
         let filtered = filter.ingest(sample)
         lastFiltered = filtered
@@ -247,6 +385,7 @@ public actor SessionController {
 
     private func attemptUnlockIfEligible() async {
         guard settings.autoUnlockEnabled else { return }
+        guard unlockHardwareReady else { return }
         guard pairing != nil else { return }
         guard await screen.isLocked() else { return }
         guard filter.currentBand() == .near else { return }
@@ -267,7 +406,12 @@ public actor SessionController {
             state = .locked
             throw NearMacError.keychainFailure
         }
-        try await screen.unlock(password: password)
+        do {
+            try await screen.unlock(password: password)
+        } catch {
+            state = .locked
+            throw error
+        }
         departedSinceManualLock = false
         state = .monitoring
     }
