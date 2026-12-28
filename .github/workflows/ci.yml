@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  nearmac-core:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Packages/NearMacCore
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift dependencies
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 \
+            libgcc-13-dev libncurses6 libpython3-dev libsqlite3-0 \
+            libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata \
+            unzip zlib1g-dev
+      - name: Install Swift 6.4.4
+        working-directory: .
+        run: |
+          curl -fL -o /tmp/swift.tar.gz \
+            https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
+          sudo mkdir -p /opt/swift
+          sudo tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          echo "/opt/swift/usr/bin" >> "$GITHUB_PATH"
+      - name: Swift version
+        run: swift --version
+      - name: Build and test NearMacCore
+        run: swift test
