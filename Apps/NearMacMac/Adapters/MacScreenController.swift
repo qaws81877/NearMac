@@ -55,7 +55,7 @@ actor MacScreenController: ScreenControlling {
         var assertion: IOPMAssertionID = 0
         IOPMAssertionDeclareUserActivity(
             "NearMac unlock" as CFString,
-            0,
+            kIOPMUserActiveLocal,
             &assertion
         )
     }
