@@ -10,8 +10,6 @@ enum ControlPermissionStatus: String, Sendable {
 }
 
 enum MacPermissionChecker {
-    static var bluetoothReady: Bool = true
-
     static func controlPermissionName() -> String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         if version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) {

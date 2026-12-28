@@ -36,6 +36,22 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var settings: SessionSettings
     public var lastFilteredRSSI: Double?
     public var passwordLoadCountHint: Int
+
+    public init(
+        state: SessionState,
+        band: ProximityBand,
+        pairing: PairingRecord?,
+        settings: SessionSettings,
+        lastFilteredRSSI: Double?,
+        passwordLoadCountHint: Int
+    ) {
+        self.state = state
+        self.band = band
+        self.pairing = pairing
+        self.settings = settings
+        self.lastFilteredRSSI = lastFilteredRSSI
+        self.passwordLoadCountHint = passwordLoadCountHint
+    }
 }
 
 /// Owns pairing, proximity classification, lock policy, and Keychain password use.

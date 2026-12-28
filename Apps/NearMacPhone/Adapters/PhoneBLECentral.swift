@@ -12,7 +12,7 @@ protocol PhoneBLECentralDelegate: AnyObject {
 }
 
 @MainActor
-final class PhoneBLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class PhoneBLECentral: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     static let restoreIdentifier = "app.nearmac.phone.central"
 
     weak var delegate: PhoneBLECentralDelegate?

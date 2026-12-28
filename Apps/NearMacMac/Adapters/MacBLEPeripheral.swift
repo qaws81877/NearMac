@@ -13,7 +13,7 @@ protocol MacBLEPeripheralDelegate: AnyObject {
 }
 
 @MainActor
-final class MacBLEPeripheral: NSObject, CBPeripheralManagerDelegate {
+final class MacBLEPeripheral: NSObject, @preconcurrency CBPeripheralManagerDelegate {
     static let restoreIdentifier = "app.nearmac.mac.peripheral"
 
     weak var delegate: MacBLEPeripheralDelegate?
@@ -77,7 +77,6 @@ final class MacBLEPeripheral: NSObject, CBPeripheralManagerDelegate {
 
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
         let poweredOn = peripheral.state == .poweredOn
-        MacPermissionChecker.bluetoothReady = poweredOn
         delegate?.peripheralDidUpdateBluetooth(poweredOn: poweredOn)
         if poweredOn {
             rebuildServiceIfPossible()
