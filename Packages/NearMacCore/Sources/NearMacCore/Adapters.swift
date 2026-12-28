@@ -28,7 +28,7 @@ public enum UnlockMode: String, Sendable, Codable, CaseIterable {
     case immediateOnNear
 }
 
-public struct SessionSettings: Sendable, Equatable {
+public struct SessionSettings: Sendable, Equatable, Codable {
     public var autoUnlockEnabled: Bool
     public var unlockMode: UnlockMode
     public var distancePreset: DistancePreset

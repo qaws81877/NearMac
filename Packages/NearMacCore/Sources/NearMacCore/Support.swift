@@ -82,6 +82,8 @@ public enum NearMacError: Error, Equatable, Sendable {
     case notPaired
     case alreadyPaired
     case keychainFailure
+    case calibrationInsufficient
+    case unlockPermissionDenied
 }
 
 public struct DeviceID: Hashable, Sendable, Codable {

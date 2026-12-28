@@ -34,3 +34,47 @@ jobs:
         run: swift --version
       - name: Build and test NearMacCore
         run: swift test
+
+  detect-app-changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      apps: ${{ steps.filter.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            apps:
+              - 'Apps/**'
+              - 'project.yml'
+              - 'NearMac.xcodeproj/**'
+
+  apps:
+    needs: detect-app-changes
+    if: needs.detect-app-changes.outputs.apps == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS menu bar app
+        run: |
+          xcodebuild \
+            -project NearMac.xcodeproj \
+            -scheme NearMacMac \
+            -destination 'platform=macOS' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Build iOS companion app
+        run: |
+          xcodebuild \
+            -project NearMac.xcodeproj \
+            -scheme NearMacPhone \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
