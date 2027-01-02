@@ -34,6 +34,8 @@ jobs:
         run: swift --version
       - name: Build and test NearMacCore
         run: swift test
+      - name: Run NearMacCore scenarios
+        run: swift run nearmac-scenario run-all
 
   detect-app-changes:
     runs-on: ubuntu-24.04
