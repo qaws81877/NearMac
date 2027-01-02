@@ -9,10 +9,18 @@ let package = Package(
     ],
     products: [
         .library(name: "NearMacCore", targets: ["NearMacCore"]),
+        .executable(name: "nearmac-scenario", targets: ["NearMacScenario"]),
     ],
     targets: [
         .target(
             name: "NearMacCore",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
+        .executableTarget(
+            name: "NearMacScenario",
+            dependencies: ["NearMacCore"],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ]

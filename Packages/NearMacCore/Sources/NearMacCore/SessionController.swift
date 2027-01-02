@@ -178,6 +178,7 @@ public actor SessionController {
 
     public func finishCalibration() throws -> CalibrationResult {
         guard let session = calibration else { throw NearMacError.calibrationInsufficient }
+        guard session.isComplete(at: clock.now()) else { throw NearMacError.calibrationInsufficient }
         let result = try session.result(preset: settings.distancePreset)
         calibration = nil
         return result
@@ -257,12 +258,14 @@ public actor SessionController {
         guard pairing != nil else { return }
         pendingChallenge = nil
         graceDeadline = nil
-        if await screen.isLocked() == false {
-            try? await screen.lock()
-        }
-        if state != .paused, state != .unpaired, state != .pairing {
-            state = .locked
-            departedSinceManualLock = true
+        if !settings.paused {
+            if await screen.isLocked() == false {
+                try? await screen.lock()
+            }
+            if state != .unpaired, state != .pairing {
+                state = .locked
+                departedSinceManualLock = true
+            }
         }
         filter.reset()
         lastFiltered = nil
